@@ -3,13 +3,6 @@
 
 import PackageDescription
 
-var dep: [Package.Dependency] = [
-    .package(
-        url: "https://github.com/apple/swift-system",
-        from: "1.5.0"
-    )
-]
-
 // SystemPackage is only used on non-Apple platforms; Apple platforms use the
 // System framework from the SDK (see `#if canImport(System)` in the sources).
 let systemPackageDependency: Target.Dependency = .product(
@@ -44,7 +37,12 @@ let package = Package(
             enabledTraits: defaultTraits
         ),
     ],
-    dependencies: dep,
+    dependencies: [
+        .package(
+            url: "https://github.com/apple/swift-system",
+            from: "1.5.0"
+        )
+    ],
     targets: [
         .target(
             name: "Subprocess",
