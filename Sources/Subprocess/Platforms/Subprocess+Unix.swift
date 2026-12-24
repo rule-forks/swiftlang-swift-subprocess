@@ -7,6 +7,8 @@
 //
 // See https://swift.org/LICENSE.txt for license information
 //
+// Changed in rule-forks/swiftlang-swift-subprocess.
+//
 //===----------------------------------------------------------------------===//
 
 #if canImport(Darwin) || canImport(Glibc) || canImport(Android) || canImport(Musl)
@@ -286,7 +288,8 @@ extension Environment {
 
         func _validate(_ dict: [Key: String?]) throws(SubprocessError) {
             for (key, value) in dict {
-                let keyBytes = key.rawValue.utf8
+                let name = key.rawValue
+                let keyBytes = name.utf8
                 // Rule 1/3: key shall not contain = nor null bytes
                 let ruleOneViolation = keyBytes.contains {
                     $0 == equals || $0 == nul

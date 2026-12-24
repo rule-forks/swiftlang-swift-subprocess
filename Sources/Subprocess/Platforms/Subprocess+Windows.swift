@@ -7,6 +7,8 @@
 //
 // See https://swift.org/LICENSE.txt for license information
 //
+// Changed in rule-forks/swiftlang-swift-subprocess.
+//
 //===----------------------------------------------------------------------===//
 
 #if canImport(WinSDK)
@@ -926,13 +928,14 @@ extension Environment {
 
         func _validate(_ dict: [Key: String?]) throws(SubprocessError) {
             for (key, value) in dict {
+                let name = key.rawValue
                 // Rule 1: key shall not contain =
-                if key.rawValue.utf8.contains(equals) {
+                if name.utf8.contains(equals) {
                     throw _validateError("Environment key '\(key)' must not contain '='.")
                 }
                 // Key and value shall not contain null bytes, otherwise the
                 // null-separated environment block would be silently truncated.
-                if key.rawValue.utf8.contains(nul) {
+                if name.utf8.contains(nul) {
                     throw _validateError("Environment key '\(key)' must not contain null bytes.")
                 }
                 if let value, value.utf8.contains(nul) {
@@ -942,7 +945,7 @@ extension Environment {
                 // Rule 2: the serialized "key=value" entry must not exceed
                 // 32,767 UTF-16 code units, accounting for the '=' separator
                 // and the null terminator.
-                let entryLength = key.rawValue.utf16.count + 1 + (value?.utf16.count ?? 0) + 1
+                let entryLength = name.utf16.count + 1 + (value?.utf16.count ?? 0) + 1
                 if entryLength > 32767 {
                     throw _validateError("Environment key and value pair must not exceed 32,767 characters.")
                 }
