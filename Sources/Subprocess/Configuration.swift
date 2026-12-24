@@ -7,8 +7,6 @@
 //
 // See https://swift.org/LICENSE.txt for license information
 //
-// Changed in rule-forks/swiftlang-swift-subprocess.
-//
 //===----------------------------------------------------------------------===//
 
 #if canImport(System)
@@ -691,7 +689,7 @@ extension Environment.Key {
         // environment-variable names are ASCII in practice.
         return String(
             String.UnicodeScalarView(
-                rawValue.unicodeScalars.map { scalar in
+                self.rawValue.unicodeScalars.map { scalar in
                     (scalar.value >= 0x61 && scalar.value <= 0x7A)
                         ? Unicode.Scalar(scalar.value - 0x20)! // a–z → A–Z; always valid
                         : scalar
@@ -716,7 +714,7 @@ extension Environment.Key: CustomStringConvertible {
 
 extension Environment.Key: Encodable {
     public func encode(to encoder: any Swift.Encoder) throws {
-        try rawValue.encode(to: encoder)
+        try self.rawValue.encode(to: encoder)
     }
 }
 

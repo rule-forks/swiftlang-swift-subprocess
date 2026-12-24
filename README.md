@@ -1,10 +1,4 @@
-# swiftlang-swift-subprocess
-
-Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.codes' commercial licence, sold at https://rule.codes.
-
-A fork of `swiftlang/swift-subprocess`. Not affiliated with `swiftlang`.
-
-## Subprocess
+# Subprocess
 
 Subprocess is a cross-platform Swift package for launching subprocesses, built from the ground up with Swift concurrency.
 
@@ -402,7 +396,3 @@ Like all Swift.org projects, we would like the Subprocess project to foster a di
 The Foundation Workgroup communicates with the broader Swift community using the [forum](https://forums.swift.org/c/related-projects/foundation/99) for general discussions.
 
 The workgroup can also be contacted privately by messaging [@foundation-workgroup](https://forums.swift.org/new-message?groupname=foundation-workgroup) on the Swift Forums.
-
-## Licence
-
-This fork's own code is under AGPL 3.0 only, in `LICENSE`. rule.codes sells a commercial licence for it at https://rule.codes. What comes from `swiftlang/swift-subprocess` stays under the Apache License 2.0 with Runtime Library Exception, in `LICENSE-APACHE` and `NOTICE`, and each file from the upstream keeps its header. This README was changed.
