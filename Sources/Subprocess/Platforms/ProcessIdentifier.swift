@@ -14,21 +14,16 @@
         import Musl
     #endif
 
-    import Kernel
+    @_spi(Syscall) import Kernel
     import Kernel_Event
     import Thread_Event
 
     @Sendable
     func waitForProcessTermination(for processIdentifier: ProcessIdentifier) async throws(SubprocessError) {
-        let uncancelled = Task { () -> Result<Void, Errno> in
-            do throws(Errno) {
-                return .success(try await processIdentifier.exited())
-            } catch {
-                return .failure(error)
-            }
-        }
         do throws(Errno) {
-            try await uncancelled.value.get()
+            try await withTaskCancellationShield { () async throws(Errno) in
+                try await processIdentifier.exited()
+            }
         } catch {
             throw .failedToMonitor(withUnderlyingError: error)
         }
@@ -40,15 +35,34 @@
 
     extension ProcessIdentifier {
         fileprivate func exited() async throws(Errno) {
-            guard try !peekIfExited() else { return }
+            if processDescriptor == .invalidDescriptor {
+                guard try !peekIfExited() else { return }
+            }
             do throws(Kernel.Event.Failure) {
-                try await Kernel.Event.Actor.shared().wait(exit: ISO.`9945`.Kernel.Process.ID(value))
+                try await awaitExit(on: Kernel.Event.Actor.shared())
             } catch {
                 guard try !peekIfExited() else { return }
                 let failure = Errno(error)
                 guard failure.rawValue == ENOSYS else { throw failure }
                 try await polled()
             }
+        }
+
+        private func awaitExit(on events: Kernel.Event.Actor) async throws(Kernel.Event.Failure) {
+            #if os(Linux)
+                if processDescriptor != .invalidDescriptor {
+                    let process = Kernel.Descriptor(_rawValue: processDescriptor)
+                    do throws(Kernel.Event.Failure) {
+                        try await events.wait(exit: process)
+                    } catch {
+                        _ = process.take()
+                        throw error
+                    }
+                    _ = process.take()
+                    return
+                }
+            #endif
+            try await events.wait(exit: ISO.`9945`.Kernel.Process.ID(value))
         }
 
         private func polled() async throws(Errno) {

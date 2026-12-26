@@ -1,6 +1,12 @@
 import Subprocess
 import Testing
 
+#if canImport(Glibc)
+    import Glibc
+#elseif canImport(Darwin)
+    import Darwin
+#endif
+
 #if canImport(System)
     import System
 #else
@@ -38,5 +44,17 @@ import Testing
             return lines
         }
         #expect(result.closureResult == ["one\u{FFFD}", "two"])
+    }
+
+    @Test func `many waits for a child that has already ended all return`() async throws {
+        let result = try await run(.path("/bin/sleep"), arguments: ["30"], input: .none, output: .discarded, error: .discarded) { execution in
+            await execution.teardown(using: [])
+            return await withTaskGroup(of: Void.self, returning: Int.self) { group in
+                for _ in 0..<8 { group.addTask { await execution.teardown(using: []) } }
+                return await group.reduce(into: 0) { count, _ in count += 1 }
+            }
+        }
+        #expect(result.closureResult == 8)
+        #expect(result.terminationStatus == .signaled(SIGKILL))
     }
 }
