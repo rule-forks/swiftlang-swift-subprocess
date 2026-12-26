@@ -1,3 +1,13 @@
+#if canImport(Darwin)
+    import Darwin
+#elseif canImport(Glibc)
+    import Glibc
+#elseif canImport(Musl)
+    import Musl
+#endif
+
+signal(SIGPIPE, SIG_IGN)
+
 Same(
     make: { random in Talk(&random) },
     show: { talk in "\(talk)" },
