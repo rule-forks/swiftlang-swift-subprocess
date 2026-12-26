@@ -1,100 +1,104 @@
-// swift-tools-version: 6.2
-// The swift-tools-version declares the minimum version of Swift required to build this package.
+// swift-tools-version: 6.4
+// Changed from swiftlang/swift-subprocess 1.0.3: the packages of rule.codes beneath it, and the platforms they need.
 
 import PackageDescription
 
-var dep: [Package.Dependency] = [
-    .package(
-        url: "https://github.com/apple/swift-system",
-        from: "1.5.0"
-    )
-]
-
-// SystemPackage is only used on non-Apple platforms; Apple platforms use the
-// System framework from the SDK (see `#if canImport(System)` in the sources).
-let systemPackageDependency: Target.Dependency = .product(
-    name: "SystemPackage",
-    package: "swift-system",
-    condition: .when(platforms: [.linux, .windows, .android, .wasi, .openbsd, .custom("freebsd")])
+let package = Package(
+    name: "swift-subprocess",
+    platforms: [
+        .macOS(.v27),
+        .iOS(.v27),
+        .tvOS(.v27),
+        .watchOS(.v27),
+        .visionOS(.v27),
+    ],
+    products: [
+        .library(name: "Subprocess", targets: ["Subprocess"])
+    ],
+    traits: [
+        .trait(name: "SubprocessFoundation"),
+        .default(enabledTraits: ["SubprocessFoundation"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/rule-forks/swift-system", branch: "main"),
+        .package(url: "https://github.com/rule-codes/byte", branch: "main"),
+        .package(url: "https://github.com/rule-codes/kernel", branch: "main"),
+        .package(url: "https://github.com/rule-codes/stream", branch: "main"),
+        .package(url: "https://github.com/rule-codes/thread", branch: "main", traits: ["Event"]),
+    ],
+    targets: [
+        .target(
+            name: "Subprocess",
+            dependencies: [
+                .target(name: "_SubprocessCShims"),
+                .product(name: "SystemPackage", package: "swift-system", condition: .when(platforms: [.linux, .windows])),
+                .product(name: "Byte", package: "byte"),
+                .product(name: "Stream", package: "stream"),
+                .product(name: "Kernel", package: "kernel", condition: .when(platforms: [.macOS, .linux])),
+                .product(name: "Kernel Event", package: "kernel", condition: .when(platforms: [.macOS, .linux])),
+                .product(name: "Thread Event", package: "thread", condition: .when(platforms: [.macOS, .linux])),
+            ],
+            path: "Sources/Subprocess"
+        ),
+        .testTarget(
+            name: "SubprocessTests",
+            dependencies: [
+                .target(name: "_SubprocessCShims"),
+                .target(name: "Subprocess"),
+                .target(name: "TestResources"),
+                .product(name: "SystemPackage", package: "swift-system", condition: .when(platforms: [.linux, .windows])),
+            ]
+        ),
+        .testTarget(
+            name: "Subprocess Fork Tests",
+            dependencies: [
+                .target(name: "Subprocess"),
+                .product(name: "SystemPackage", package: "swift-system", condition: .when(platforms: [.linux, .windows])),
+            ],
+            path: "Fork Tests"
+        ),
+        .target(
+            name: "TestResources",
+            dependencies: [
+                .product(name: "SystemPackage", package: "swift-system", condition: .when(platforms: [.linux, .windows]))
+            ],
+            path: "Tests/TestResources",
+            resources: [.copy("Resources")]
+        ),
+        .target(
+            name: "_SubprocessCShims",
+            path: "Sources/_SubprocessCShims",
+            linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]
+        ),
+    ],
+    swiftLanguageModes: [.v6]
 )
 
-// Enable SubprocessFoundation by default
-let defaultTraits: Set<String> = ["SubprocessFoundation"]
+for target in package.targets where ![.system, .binary, .plugin, .macro].contains(target.type) {
+    target.swiftSettings =
+        (target.swiftSettings ?? []) + [
+            .strictMemorySafety(),
+            .enableUpcomingFeature("ExistentialAny"),
+            .enableUpcomingFeature("InternalImportsByDefault"),
+            .enableUpcomingFeature("MemberImportVisibility"),
+            .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            .enableUpcomingFeature("InferIsolatedConformances"),
+            .enableExperimentalFeature("Lifetimes"),
+            .treatAllWarnings(as: .error),
+        ]
+}
 
-let packageSwiftSettings: [SwiftSetting] = [
-    .define("SUBPROCESS_ASYNCIO_KQUEUE", .when(platforms: [.macOS, .custom("freebsd"), .openbsd])),
+let original: [SwiftSetting] = [
     .enableUpcomingFeature("ExistentialAny"),
     .enableUpcomingFeature("MemberImportVisibility"),
     .enableUpcomingFeature("InternalImportsByDefault"),
     .swiftLanguageMode(.v6),
 ]
-
-let package = Package(
-    name: "swift-subprocess",
-    platforms: [.macOS(.v13), .iOS("99.0")],
-    products: [
-        .library(
-            name: "Subprocess",
-            targets: ["Subprocess"]
-        )
-    ],
-    traits: [
-        "SubprocessFoundation",
-        .default(
-            enabledTraits: defaultTraits
-        ),
-    ],
-    dependencies: dep,
-    targets: [
-        .target(
-            name: "Subprocess",
-            dependencies: [
-                "_SubprocessCShims",
-                systemPackageDependency,
-            ],
-            path: "Sources/Subprocess",
-            exclude: ["CMakeLists.txt"],
-            swiftSettings: [
-                .enableExperimentalFeature("StrictConcurrency"),
-                .enableExperimentalFeature("Lifetimes"),
-                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
-            ] + packageSwiftSettings
-        ),
-        .testTarget(
-            name: "SubprocessTests",
-            dependencies: [
-                "_SubprocessCShims",
-                "Subprocess",
-                "TestResources",
-                systemPackageDependency,
-            ],
-            swiftSettings: packageSwiftSettings,
-            linkerSettings: [
-                .linkedLibrary("util", .when(platforms: [.openbsd])) // for openpty
-            ]
-        ),
-
-        .target(
-            name: "TestResources",
-            dependencies: [
-                systemPackageDependency
-            ],
-            path: "Tests/TestResources",
-            resources: [
-                .copy("Resources")
-            ],
-            swiftSettings: packageSwiftSettings
-        ),
-
-        .target(
-            name: "_SubprocessCShims",
-            path: "Sources/_SubprocessCShims",
-            exclude: ["CMakeLists.txt"],
-            linkerSettings: [
-                // For dlsym, used to detect posix_spawn file actions that some
-                // libc versions lack.
-                .linkedLibrary("dl", .when(platforms: [.linux, .android]))
-            ]
-        ),
-    ]
-)
+let library: [SwiftSetting] = [
+    .enableExperimentalFeature("StrictConcurrency"),
+    .enableExperimentalFeature("Lifetimes"),
+    .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+]
+for target in package.targets where ["Subprocess", "SubprocessTests", "TestResources"].contains(target.name) {
+    target.swiftSettings = target.name == "Subprocess" ? library + original : original
+}
