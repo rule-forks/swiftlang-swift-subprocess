@@ -82,14 +82,26 @@ extension Talk {
 
     func bytes() throws -> String {
         try waited {
-            let result = try await run(
-                .path("/bin/cat"),
-                input: .array(whole),
-                output: .bytes(limit: limit ?? .max),
-                error: .string(limit: 1024)
-            )
-            return "\(result.terminationStatus) \(result.standardError) \(result.standardOutput)"
+            do {
+                let result = try await run(
+                    .path("/bin/cat"),
+                    input: .array(whole),
+                    output: .bytes(limit: limit ?? .max),
+                    error: .string(limit: 1024)
+                )
+                return "\(result.terminationStatus) \(result.standardError) \(result.standardOutput)"
+            } catch let error as SubprocessError where isCut(by: error) {
+                return "cut at \(limit ?? .max)"
+            }
         }
+    }
+
+    // Reading past the limit closes the output, which ends the child, so a write still under way fails too.
+    // Which of the two errors `run` throws is a race in the original as well. Input that fits in a pipe is written before that.
+    private func isCut(by error: SubprocessError) -> Bool {
+        guard let limit, whole.count > max(limit, 16_384) else { return false }
+        return error.code == .outputLimitExceeded
+            || error.code == .failedToWriteToSubprocess && error.underlyingError == .brokenPipe
     }
 
     func dialogue() throws -> String {

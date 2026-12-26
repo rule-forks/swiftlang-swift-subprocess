@@ -48,7 +48,7 @@ Name the branch `main`: there are no version tags until rule.codes' packages hav
 
 Writing to a child that has closed its input is an error. In the original the signal `SIGPIPE` ends the whole program first, unless the program ignores that signal itself; here the first write to a child gives `SIGPIPE` a handler that does nothing, unless the program has set its own. `Fork Tests` holds a test of it.
 
-The folder `Tests/Same Input` gives the fork and the original the same input, made from a seed, and compares what comes out.
+The folder `Tests/Same Input` gives the fork and the original the same input, made from a seed, and compares what comes out. Where a child's output passes its limit while a large input is still being written, `run` throws either the error for the limit or the one for the broken pipe, whichever comes first, in the original as well; the comparison takes the two as one answer there.
 
 No rule.codes package depends on this one.
 
