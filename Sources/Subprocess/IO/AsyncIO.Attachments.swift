@@ -8,7 +8,6 @@
         struct Attachments {
             private var registrations: [PlatformFileDescriptor: Kernel.Event.Registration] = [:]
             private var owners: [PlatformFileDescriptor: ProcessIdentifier] = [:]
-            private var descriptors: [ProcessIdentifier: Set<PlatformFileDescriptor>] = [:]
             private var cancelled: Set<ProcessIdentifier> = []
         }
     }
@@ -23,21 +22,17 @@
         ) -> Bool {
             registrations[descriptor] = registration
             owners[descriptor] = process
-            descriptors[process, default: []].insert(descriptor)
             return cancelled.contains(process)
         }
 
         mutating func detach(_ descriptor: PlatformFileDescriptor) -> Kernel.Event.Registration? {
-            if let process = owners.removeValue(forKey: descriptor) {
-                descriptors[process]?.remove(descriptor)
-                if descriptors[process]?.isEmpty == true { descriptors[process] = nil }
-            }
+            owners[descriptor] = nil
             return registrations.removeValue(forKey: descriptor)
         }
 
         mutating func cancel(_ process: ProcessIdentifier) -> [Kernel.Event.Registration] {
             cancelled.insert(process)
-            return descriptors[process, default: []].compactMap { registrations[$0] }
+            return owners.compactMap { $0.value == process ? registrations[$0.key] : nil }
         }
 
         mutating func forget(_ process: ProcessIdentifier) {

@@ -31,16 +31,28 @@
             guard maxLength > 0 else { return nil }
             let length = maxLength == .max ? Self.queryPipeBufferSize(for: fileDescriptor) : maxLength
             do throws(Errno) {
-                let registration = try await Self.attach(fileDescriptor, to: processIdentifier, for: .read)
-                while true {
-                    if let bytes = try fileDescriptor.available(upTo: length) { return bytes.isEmpty ? nil : bytes }
-                    guard try await registration.ready(for: .read) else { break }
+                if Self.attached(fileDescriptor) != nil, let bytes = try fileDescriptor.available(upTo: length) {
+                    return bytes.isEmpty ? nil : bytes
                 }
-                let rest = try fileDescriptor.available(upTo: length) ?? []
-                return rest.isEmpty ? nil : rest
+                return try await Self.receive(from: fileDescriptor, for: processIdentifier, upTo: length, on: Self.events())
             } catch {
                 throw .failedToReadFromProcess(withUnderlyingError: error)
             }
+        }
+
+        private static func receive(
+            from fileDescriptor: FileDescriptor,
+            for processIdentifier: ProcessIdentifier,
+            upTo length: Int,
+            on events: isolated Kernel.Event.Actor
+        ) async throws(Errno) -> [UInt8]? {
+            let registration = try attach(fileDescriptor, to: processIdentifier, for: .read, on: events)
+            while true {
+                if let bytes = try fileDescriptor.available(upTo: length) { return bytes.isEmpty ? nil : bytes }
+                guard try await registration.ready(for: .read) else { break }
+            }
+            let rest = try fileDescriptor.available(upTo: length) ?? []
+            return rest.isEmpty ? nil : rest
         }
 
         func write(
@@ -59,20 +71,38 @@
             guard span.byteCount > 0 else { return 0 }
             let fileDescriptor = diskIO.descriptor()
             do throws(Errno) {
-                let registration = try await Self.attach(fileDescriptor, to: processIdentifier, for: .write)
-                guard !registration.isCancelled else { return 0 }
                 var written = 0
-                while written < span.byteCount {
-                    if let count = try fileDescriptor.accept(span.extracting(droppingFirst: written)) {
+                if Self.attached(fileDescriptor).map({ !$0.isCancelled }) == true {
+                    while written < span.byteCount, let count = try fileDescriptor.accept(span.extracting(droppingFirst: written)) {
                         written += count
-                    } else {
-                        guard try await registration.ready(for: .write) else { break }
                     }
+                    if written == span.byteCount { return written }
                 }
+                written = try await Self.send(span, from: written, to: fileDescriptor, for: processIdentifier, on: Self.events())
                 return written
             } catch {
                 throw .failedToWriteToProcess(withUnderlyingError: error)
             }
+        }
+
+        private static func send(
+            _ span: borrowing RawSpan,
+            from start: Int,
+            to fileDescriptor: FileDescriptor,
+            for processIdentifier: ProcessIdentifier,
+            on events: isolated Kernel.Event.Actor
+        ) async throws(Errno) -> Int {
+            let registration = try attach(fileDescriptor, to: processIdentifier, for: .write, on: events)
+            guard !registration.isCancelled else { return start }
+            var written = start
+            while written < span.byteCount {
+                if let count = try fileDescriptor.accept(span.extracting(droppingFirst: written)) {
+                    written += count
+                } else {
+                    guard try await registration.ready(for: .write) else { break }
+                }
+            }
+            return written
         }
     }
 
@@ -93,12 +123,25 @@
             _ = Self.attachments.withLock { $0.detach(fileDescriptor.platformDescriptor) }
         }
 
+        private static func attached(_ fileDescriptor: FileDescriptor) -> Kernel.Event.Registration? {
+            attachments.withLock { $0[fileDescriptor.platformDescriptor] }
+        }
+
+        private static func events() throws(Errno) -> Kernel.Event.Actor {
+            do throws(Kernel.Event.Failure) {
+                return try Kernel.Event.Actor.shared()
+            } catch {
+                throw Errno(error)
+            }
+        }
+
         private static func attach(
             _ fileDescriptor: FileDescriptor,
             to processIdentifier: ProcessIdentifier,
-            for interest: Kernel.Event.Interest
-        ) async throws(Errno) -> Kernel.Event.Registration {
-            if let registration = attachments.withLock({ $0[fileDescriptor.platformDescriptor] }) { return registration }
+            for interest: Kernel.Event.Interest,
+            on events: isolated Kernel.Event.Actor
+        ) throws(Errno) -> Kernel.Event.Registration {
+            if let registration = attached(fileDescriptor) { return registration }
             let duplicate: FileDescriptor
             do {
                 duplicate = try fileDescriptor.safeDuplicate()
@@ -106,10 +149,7 @@
                 throw error as? Errno ?? .badFileDescriptor
             }
             do throws(Kernel.Event.Failure) {
-                let registration = try await Kernel.Event.Actor.shared().register(
-                    Kernel.Descriptor(_rawValue: duplicate.platformDescriptor),
-                    for: interest
-                )
+                let registration = try events.register(Kernel.Descriptor(_rawValue: duplicate.platformDescriptor), for: interest)
                 if attachments.withLock({ $0.attach(registration, as: fileDescriptor.platformDescriptor, to: processIdentifier) }) {
                     registration.cancel()
                 }

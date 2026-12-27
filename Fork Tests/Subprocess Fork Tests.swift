@@ -57,4 +57,38 @@ import Testing
         #expect(result.closureResult == 8)
         #expect(result.terminationStatus == .signaled(SIGKILL))
     }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `an input larger than a pipe reaches the child whole, and both its outputs come back`() async throws {
+        let bytes = [UInt8](repeating: 7, count: 1 << 20)
+        let result = try await run(
+            .path("/bin/sh"),
+            arguments: ["-c", "cat; echo done >&2"],
+            input: .array(bytes),
+            output: .bytes(limit: bytes.count),
+            error: .string(limit: 16)
+        )
+        #expect(result.terminationStatus.isSuccess)
+        #expect(result.standardOutput == bytes)
+        #expect(result.standardError == "done\n")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `the end of a child ends the reading of pipes that its own child holds open, for many children at once`() async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for number in 0..<16 {
+                group.addTask {
+                    let result = try await run(
+                        .path("/bin/sh"),
+                        arguments: ["-c", "sleep 5 & echo \(number); echo \(number) >&2"],
+                        output: .string(limit: 16),
+                        error: .string(limit: 16)
+                    )
+                    #expect(result.standardOutput == "\(number)\n")
+                    #expect(result.standardError == "\(number)\n")
+                }
+            }
+            try await group.waitForAll()
+        }
+    }
 }
