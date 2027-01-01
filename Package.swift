@@ -25,6 +25,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/kernel", branch: "main"),
         .package(url: "https://github.com/rule-codes/stream", branch: "main"),
         .package(url: "https://github.com/rule-codes/thread", branch: "main", traits: ["Event"]),
+        .package(url: "https://github.com/rule-codes/standard-library-extensions", branch: "main"),
     ],
     targets: [
         .target(
@@ -54,6 +55,7 @@ let package = Package(
             dependencies: [
                 .target(name: "Subprocess"),
                 .product(name: "SystemPackage", package: "swift-system", condition: .when(platforms: [.linux, .windows])),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions"),
             ],
             path: "Fork Tests"
         ),

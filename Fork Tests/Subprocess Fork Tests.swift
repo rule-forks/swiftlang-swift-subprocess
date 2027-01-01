@@ -1,3 +1,4 @@
+import Standard_Library_Extensions_Test_Support
 import Subprocess
 import Testing
 
@@ -58,7 +59,7 @@ import Testing
         #expect(result.terminationStatus == .signaled(SIGKILL))
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `an input larger than a pipe reaches the child whole, and both its outputs come back`() async throws {
         let bytes = [UInt8](repeating: 7, count: 1 << 20)
         let result = try await run(
@@ -73,7 +74,7 @@ import Testing
         #expect(result.standardError == "done\n")
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.hang)
     func `the end of a child ends the reading of pipes that its own child holds open, for many children at once`() async throws {
         try await withThrowingTaskGroup(of: Void.self) { group in
             for number in 0..<16 {
